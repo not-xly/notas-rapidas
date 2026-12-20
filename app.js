@@ -537,7 +537,39 @@
     return r.top + r.height / 2;
   }
 
+  // ---------- Actualizaciones ----------
+
+  // La app de la pantalla de inicio no se recarga al volver a ella: al recuperar
+  // el foco se compara la app publicada con la cargada y, si cambió, se recarga
+  // (solo si no se está escribiendo nada, para no perderlo).
+  const APP_FILES = ['./', './app.js', './styles.css'];
+  let loadedVersion = null;
+
+  async function publishedVersion() {
+    const texts = await Promise.all(APP_FILES.map((f) =>
+      fetch(f, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : Promise.reject()))));
+    return texts.join('\n');
+  }
+
+  async function checkForUpdate() {
+    try {
+      const version = await publishedVersion();
+      if (loadedVersion === null) loadedVersion = version;
+      else if (version !== loadedVersion && !el.sheet.open && !el.text.value.trim()) location.reload();
+    } catch {
+      // sin conexión: seguimos con la versión cargada
+    }
+  }
+
   // ---------- Arranque ----------
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js');
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
+  }
 
   fillCategoryOptions(el.editCategory);
   render();
