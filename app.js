@@ -200,15 +200,11 @@
     }));
 
     const anchor = (mode === 'filter' ? el.filterBtn : el.catBtn).getBoundingClientRect();
-    if (mode === 'filter') {
-      el.menu.style.top = `${anchor.bottom + 6}px`;
-      el.menu.style.bottom = 'auto';
-    } else {
-      el.menu.style.top = 'auto';
-      el.menu.style.bottom = `${window.innerHeight - anchor.top + 6}px`;
-      // Fondo opaco hasta la barra de captura: no se ven las notas anteriores
+    el.menu.style.top = `${anchor.bottom + 6}px`;
+    if (mode === 'composer') {
+      // Fondo opaco bajo la barra de captura: no se ven las notas de debajo
       el.backdrop.classList.add('solid');
-      el.backdrop.style.bottom = `${window.innerHeight - anchor.top}px`;
+      el.backdrop.style.top = `${anchor.bottom}px`;
     }
 
     menuMode = mode;
@@ -222,7 +218,7 @@
     el.menu.hidden = true;
     el.backdrop.hidden = true;
     el.backdrop.classList.remove('solid');
-    el.backdrop.style.bottom = '';
+    el.backdrop.style.top = '';
     menuMode = null;
   }
 

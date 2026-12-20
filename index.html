@@ -18,17 +18,9 @@
 <body>
   <header class="topbar">
     <h1>Notas</h1>
+    <button type="button" class="pill" id="filter-btn" aria-haspopup="listbox" aria-expanded="false">Todas ▾</button>
     <span class="count" id="count"></span>
   </header>
-
-  <div class="filter-bar">
-    <button type="button" class="pill" id="filter-btn" aria-haspopup="listbox" aria-expanded="false">Todas ▾</button>
-  </div>
-
-  <main class="main">
-    <ul class="list" id="list"></ul>
-    <p class="empty" id="empty" hidden></p>
-  </main>
 
   <form class="composer" id="composer" autocomplete="off">
     <button type="button" class="cat-btn" id="new-category" aria-haspopup="listbox" aria-expanded="false">Sin categoría ▾</button>
@@ -40,6 +32,11 @@
       </svg>
     </button>
   </form>
+
+  <main class="main">
+    <ul class="list" id="list"></ul>
+    <p class="empty" id="empty" hidden></p>
+  </main>
 
   <dialog class="sheet" id="sheet">
     <form id="edit-form">
