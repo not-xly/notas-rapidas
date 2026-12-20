@@ -11,6 +11,7 @@
   const RENAMED = new Map([['Vino', 'Bebidas/Comidas']]);
   const SORTED = [...CATEGORIES].sort(new Intl.Collator('es').compare);
 
+  const DOUBLE_TAP_MS = 350;   // dos toques en este tiempo abren la nota para editarla
   const LONG_PRESS_MS = 350;   // pulsación prolongada para empezar a mover
   const MOVE_TOLERANCE = 10;   // px de movimiento que se interpretan como scroll
   const EDGE = 60;             // px desde el borde de la lista que activan el autoscroll
@@ -30,9 +31,7 @@
     count: $('count'), filterBtn: $('filter-btn'), list: $('list'), empty: $('empty'),
     composer: $('composer'), text: $('new-text'), catBtn: $('new-category'), send: $('send'),
     menu: $('menu'), backdrop: $('menu-backdrop'),
-    sheet: $('sheet'), editForm: $('edit-form'), editText: $('edit-text'),
-    editCategory: $('edit-category'), editSave: $('edit-save'),
-    editDelete: $('edit-delete'), editCancel: $('edit-cancel'),
+    sheet: $('sheet'), editText: $('edit-text'), editChips: $('edit-chips'),
   };
 
   let notes = load();
@@ -40,6 +39,9 @@
   let newCategory = ''; // categoría elegida para la próxima nota ('' = sin categoría)
   let menuMode = null;  // 'filter', 'composer' o null si el menú está cerrado
   let editingId = null;
+  let editCategory = '';
+  const expanded = new Set(); // ids de notas desplegadas con un toque (solo mientras la app está abierta)
+  let lastTap = null;         // { id, time, wasExpanded } del último toque en una nota
   let touch = null;     // estado del gesto táctil en curso
   let openRow = null;   // fila con el botón Eliminar descubierto
   let suppressClick = false;
@@ -100,7 +102,7 @@
 
   function buildRow(note) {
     const li = document.createElement('li');
-    li.className = 'note';
+    li.className = 'note' + (expanded.has(note.id) ? ' expanded' : '');
     li.dataset.id = note.id;
 
     // Deslizar a la izquierda descubre el botón rojo Eliminar, como en el iPhone
@@ -155,10 +157,6 @@
     el.empty.textContent = notes.length
       ? 'No hay notas en esta categoría'
       : 'Escribe una idea abajo y pulsa enviar';
-  }
-
-  function fillCategoryOptions(select) {
-    select.replaceChildren(...categoryOptions().map(([value, label]) => new Option(label, value)));
   }
 
   // ---------- Captura ----------
@@ -246,48 +244,68 @@
     render();
   });
 
-  // ---------- Edición y borrado ----------
+  // ---------- Edición ----------
+  // Solo el texto y la categoría (un toque en su etiqueta). Se guarda al cerrar,
+  // con Listo o tocando fuera; para borrar, deslizar la nota a la izquierda.
+
+  function renderChips() {
+    el.editChips.replaceChildren(...categoryOptions().map(([value, label]) => {
+      const chip = document.createElement('button');
+      const selected = value === editCategory;
+      chip.type = 'button';
+      chip.className = 'chip' + (selected ? ' selected' : '');
+      chip.dataset.value = value;
+      chip.textContent = label;
+      chip.setAttribute('role', 'radio');
+      chip.setAttribute('aria-checked', String(selected));
+      return chip;
+    }));
+  }
 
   function openEditor(id) {
     const note = notes.find((n) => n.id === id);
     if (!note) return;
     editingId = id;
+    editCategory = note.category || '';
     el.editText.value = note.text;
-    el.editCategory.value = note.category || '';
-    el.editSave.disabled = !note.text.trim();
+    renderChips();
     el.sheet.showModal();
   }
 
-  el.editText.addEventListener('input', () => {
-    el.editSave.disabled = !el.editText.value.trim();
+  el.editChips.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    editCategory = chip.dataset.value;
+    renderChips();
   });
 
-  el.editForm.addEventListener('submit', (e) => {
-    e.preventDefault();
+  // Tocar fuera de la hoja la cierra (y guarda)
+  el.sheet.addEventListener('click', (e) => {
+    if (e.target === el.sheet) el.sheet.close();
+  });
+
+  // Se ejecuta con cualquier cierre (Listo, tocar fuera o Esc)
+  el.sheet.addEventListener('close', () => {
     const note = notes.find((n) => n.id === editingId);
     const text = el.editText.value.trim();
-    if (note && text) {
-      note.text = text;
-      note.category = el.editCategory.value;
+    if (note && (text !== note.text || editCategory !== (note.category || ''))) {
+      if (text) note.text = text; // vaciar el texto no borra la nota
+      note.category = editCategory;
+      if (!matchesFilter(note)) filter = ''; // que la nota no desaparezca de la vista
       save();
     }
-    el.sheet.close();
-  });
-
-  el.editCancel.addEventListener('click', () => el.sheet.close());
-
-  el.editDelete.addEventListener('click', () => {
-    if (!editingId || !confirm('¿Eliminar esta nota?')) return;
-    notes = notes.filter((n) => n.id !== editingId);
-    save();
-    el.sheet.close();
-  });
-
-  // Se ejecuta con cualquier cierre (guardar, cancelar, Esc o eliminar)
-  el.sheet.addEventListener('close', () => {
     editingId = null;
     render();
   });
+
+  // Un toque despliega (o pliega) el texto si no cabe; doble toque abre la nota
+  const isCut = (node) => node.scrollHeight > node.clientHeight + 1;
+
+  function setExpanded(row, on) {
+    row.classList.toggle('expanded', on);
+    if (on) expanded.add(row.dataset.id);
+    else expanded.delete(row.dataset.id);
+  }
 
   el.list.addEventListener('click', (e) => {
     if (suppressClick) {
@@ -300,7 +318,18 @@
       return;
     }
     const row = e.target.closest('.note');
-    if (row) openEditor(row.dataset.id);
+    if (!row) return;
+    const id = row.dataset.id;
+    const now = Date.now();
+    if (lastTap && lastTap.id === id && now - lastTap.time < DOUBLE_TAP_MS) {
+      setExpanded(row, lastTap.wasExpanded); // el primer toque no cuenta como desplegar
+      lastTap = null;
+      openEditor(id);
+      return;
+    }
+    const isOpen = row.classList.contains('expanded');
+    lastTap = { id, time: now, wasExpanded: isOpen };
+    if (isOpen || isCut(row.querySelector('.note-text'))) setExpanded(row, !isOpen);
   });
 
   // ---------- Gestos: deslizar a la izquierda para eliminar; arrastrar el asa (o mantener
@@ -571,6 +600,5 @@
     });
   }
 
-  fillCategoryOptions(el.editCategory);
   render();
 })();

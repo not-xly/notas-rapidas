@@ -39,18 +39,10 @@
   </main>
 
   <dialog class="sheet" id="sheet">
-    <form id="edit-form">
-      <div class="sheet-bar">
-        <button type="button" class="link" id="edit-cancel">Cancelar</button>
-        <h2>Editar nota</h2>
-        <button type="submit" class="link strong" id="edit-save">Guardar</button>
-      </div>
+    <form id="edit-form" method="dialog">
       <textarea id="edit-text" aria-label="Texto de la nota"></textarea>
-      <label class="sheet-row">
-        <span>Categoría</span>
-        <select id="edit-category"></select>
-      </label>
-      <button type="button" class="danger" id="edit-delete">Eliminar nota</button>
+      <div class="chips" id="edit-chips" role="radiogroup" aria-label="Categoría"></div>
+      <button type="submit" class="done">Listo</button>
     </form>
   </dialog>
 
